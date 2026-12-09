@@ -16,7 +16,8 @@ target/
 .sts4-cache
 
 ### IntelliJ IDEA ###
-.idea
+.idea/*
+!.idea/dataSources.xml
 *.iws
 *.iml
 *.ipr
@@ -34,3 +35,6 @@ build/
 ### VS Code ###
 .vscode/
 .metals/
+
+### Secrets ###
+.env
