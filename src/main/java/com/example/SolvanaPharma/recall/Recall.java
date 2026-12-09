@@ -1,7 +1,7 @@
 package com.example.SolvanaPharma.recall;
 
 import com.example.SolvanaPharma.alert.Alert;
-import com.example.SolvanaPharma.inventory.Batch;
+import com.example.SolvanaPharma.batch.Batch;
 import com.example.SolvanaPharma.user.User;
 
 import jakarta.persistence.CascadeType;

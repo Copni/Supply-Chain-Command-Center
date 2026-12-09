@@ -1,6 +1,6 @@
 package com.example.SolvanaPharma.shipment;
 
-import com.example.SolvanaPharma.inventory.Site;
+import com.example.SolvanaPharma.site.Site;
 import com.example.SolvanaPharma.order.Order;
 import com.example.SolvanaPharma.recommendation.Recommendation;
 

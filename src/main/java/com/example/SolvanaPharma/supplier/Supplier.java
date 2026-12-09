@@ -1,4 +1,4 @@
-package com.example.SolvanaPharma.Supplier;
+package com.example.SolvanaPharma.supplier;
 
 import jakarta.persistence.*;
 

@@ -1,6 +1,6 @@
 package com.example.SolvanaPharma.user;
 
-import com.example.SolvanaPharma.Supplier.Supplier;
+import com.example.SolvanaPharma.supplier.Supplier;
 import com.example.SolvanaPharma.site.Site;
 import jakarta.persistence.*;
 

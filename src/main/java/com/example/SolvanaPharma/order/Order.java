@@ -1,6 +1,6 @@
 package com.example.SolvanaPharma.order;
 
-import com.example.SolvanaPharma.inventory.Stock;
+import com.example.SolvanaPharma.stock.Stock;
 import com.example.SolvanaPharma.shipment.Shipment;
 import com.example.SolvanaPharma.supplier.Supplier;
 
