@@ -53,3 +53,29 @@ Run `mvn -Dtest=S3DemoDataTests test` to run the fixture tests with plain
 JUnit and Mockito. They run without a Spring application context or a
 database connection. The default `mvn test` also runs the S2 migration
 checks on in-memory H2.
+
+## S4 authentication and access
+
+Run `mvn -Dtest=AccessIntegrationTests test` to verify sign-in, session
+rotation, logout, CSRF, account status, and access by site, region and
+supplier. The tests use H2 in memory and load fictional accounts from the
+test classpath.
+
+To try the same accounts in a browser using a fresh in-memory H2 database,
+run this PowerShell command from the project root:
+
+```powershell
+mvn spring-boot:test-run '-Dspring-boot.run.arguments=--spring.datasource.url=jdbc:h2:mem:solvana-s4-demo;MODE=PostgreSQL;DB_CLOSE_DELAY=-1 --spring.datasource.username=sa --spring.datasource.password= --spring.flyway.url=jdbc:h2:mem:solvana-s4-demo;MODE=PostgreSQL;DB_CLOSE_DELAY=-1 --spring.flyway.user=sa --spring.flyway.password= --spring.flyway.locations=classpath:db/migration,classpath:demo/s4'
+```
+
+Open `http://localhost:8080/login`. Sign in with
+`pharmacy.north@scc.example`, `planner.north@scc.example` or
+`admin@scc.example` and the fictional password `SccDemo-Only42!`.
+The browser opens `/api/me` with the account role and scope IDs. The same
+password is rejected for `inactive@scc.example` or `pending@scc.example`.
+Open `/logout` and confirm to end the session.
+
+Regular application startup loads accounts from the configured database.
+Accounts need a BCrypt password hash, an active status and any assignment
+required by their role. Use Spring Security roles for operation permissions
+and `AccountAccess` in business services for access to a specific record.
