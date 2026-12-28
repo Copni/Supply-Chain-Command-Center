@@ -1,7 +1,6 @@
 package com.example.SolvanaPharma.batch;
 
 import com.example.SolvanaPharma.product.Product;
-import com.example.SolvanaPharma.stock.Stock;
 import jakarta.persistence.*;
 
 import java.time.LocalDate;
@@ -33,22 +32,16 @@ public class Batch {
     @JoinColumn(name = "id_product", nullable = false)
     private Product product;
 
-    // Stock 1 -- contains -- * Batch
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "id_stock", nullable = false)
-    private Stock stock;
-
     public Batch() {
     }
 
     public Batch(String name, String offCode, LocalDate expiryDate, BatchStatus status,
-                 Product product, Stock stock) {
+                 Product product) {
         this.name = name;
         this.offCode = offCode;
         this.expiryDate = expiryDate;
         this.status = status;
         this.product = product;
-        this.stock = stock;
     }
 
     @PrePersist
@@ -104,14 +97,6 @@ public class Batch {
 
     public void setProduct(Product product) {
         this.product = product;
-    }
-
-    public Stock getStock() {
-        return stock;
-    }
-
-    public void setStock(Stock stock) {
-        this.stock = stock;
     }
 
     @Override

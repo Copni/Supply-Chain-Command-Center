@@ -1,8 +1,10 @@
 package com.example.SolvanaPharma.shipment;
 
-import com.example.SolvanaPharma.site.Site;
+import com.example.SolvanaPharma.batch.Batch;
 import com.example.SolvanaPharma.order.Order;
 import com.example.SolvanaPharma.recommendation.Recommendation;
+import com.example.SolvanaPharma.site.DistributionCenter;
+import com.example.SolvanaPharma.site.Site;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -54,12 +56,19 @@ public class Shipment {
     @JoinColumn(name = "destination_site_id", nullable = false)
     private Site destination;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "origin_site_id")
+    private DistributionCenter origin;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "transport_mode_id", nullable = false)
     private TransportMode transportMode;
 
     @OneToMany(mappedBy = "shipment", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Recommendation> recommendations = new ArrayList<>();
+
+    @OneToMany(mappedBy = "shipment", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ShipmentLine> lines = new ArrayList<>();
 
     public Shipment() {
     }
@@ -124,6 +133,14 @@ public class Shipment {
         this.destination = destination;
     }
 
+    public DistributionCenter getOrigin() {
+        return origin;
+    }
+
+    public void setOrigin(DistributionCenter origin) {
+        this.origin = origin;
+    }
+
     public TransportMode getTransportMode() {
         return transportMode;
     }
@@ -134,6 +151,22 @@ public class Shipment {
 
     public List<Recommendation> getRecommendations() {
         return Collections.unmodifiableList(recommendations);
+    }
+
+    public List<ShipmentLine> getLines() {
+        return Collections.unmodifiableList(lines);
+    }
+
+    public ShipmentLine addLine(Batch batch, int quantity) {
+        ShipmentLine line = new ShipmentLine(this, batch, quantity);
+        lines.add(line);
+        return line;
+    }
+
+    public void removeLine(ShipmentLine line) {
+        if (lines.remove(line)) {
+            line.detachFromShipment();
+        }
     }
 
     public void addRecommendation(Recommendation recommendation) {
