@@ -1,6 +1,7 @@
 package com.example.SolvanaPharma.user;
 
 import com.example.SolvanaPharma.supplier.Supplier;
+import com.example.SolvanaPharma.site.Region;
 import com.example.SolvanaPharma.site.Site;
 import jakarta.persistence.*;
 
@@ -48,6 +49,10 @@ public class User {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_site")
     private Site site;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "region_id")
+    private Region region;
 
     // User * -- represents -- 0..1 Supplier
     @ManyToOne(fetch = FetchType.LAZY)
@@ -164,6 +169,14 @@ public class User {
 
     public void setSite(Site site) {
         this.site = site;
+    }
+
+    public Region getRegion() {
+        return region;
+    }
+
+    public void setRegion(Region region) {
+        this.region = region;
     }
 
     public Supplier getSupplier() {

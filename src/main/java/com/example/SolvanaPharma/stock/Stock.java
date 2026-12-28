@@ -1,5 +1,6 @@
 package com.example.SolvanaPharma.stock;
 
+import com.example.SolvanaPharma.batch.Batch;
 import com.example.SolvanaPharma.product.Product;
 import com.example.SolvanaPharma.site.Site;
 import jakarta.persistence.*;
@@ -7,7 +8,8 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "stock")
+@Table(name = "stock", uniqueConstraints = @UniqueConstraint(
+        name = "uk_stock_site_batch", columnNames = {"id_site", "batch_id"}))
 public class Stock {
 
     @Id
@@ -17,6 +19,9 @@ public class Stock {
 
     @Column(nullable = false)
     private Integer quantity = 0;
+
+    @Column(name = "reserved_quantity", nullable = false)
+    private Integer reservedQuantity = 0;
 
     private Integer threshold;
 
@@ -28,19 +33,18 @@ public class Stock {
     @JoinColumn(name = "id_site", nullable = false)
     private Site site;
 
-    // Stock * -- concerns -- 1 Product
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "id_product", nullable = false)
-    private Product product;
+    @JoinColumn(name = "batch_id", nullable = false)
+    private Batch batch;
 
     public Stock() {
     }
 
-    public Stock(Integer quantity, Integer threshold, Site site, Product product) {
+    public Stock(Integer quantity, Integer threshold, Site site, Batch batch) {
         this.quantity = quantity;
         this.threshold = threshold;
         this.site = site;
-        this.product = product;
+        this.batch = batch;
     }
 
     @PrePersist
@@ -63,6 +67,14 @@ public class Stock {
 
     public void setQuantity(Integer quantity) {
         this.quantity = quantity;
+    }
+
+    public Integer getReservedQuantity() {
+        return reservedQuantity;
+    }
+
+    public void setReservedQuantity(Integer reservedQuantity) {
+        this.reservedQuantity = reservedQuantity;
     }
 
     public Integer getThreshold() {
@@ -90,11 +102,15 @@ public class Stock {
     }
 
     public Product getProduct() {
-        return product;
+        return batch == null ? null : batch.getProduct();
     }
 
-    public void setProduct(Product product) {
-        this.product = product;
+    public Batch getBatch() {
+        return batch;
+    }
+
+    public void setBatch(Batch batch) {
+        this.batch = batch;
     }
 
     @Override

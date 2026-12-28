@@ -1,7 +1,9 @@
 package com.example.SolvanaPharma.order;
 
-import com.example.SolvanaPharma.stock.Stock;
+import com.example.SolvanaPharma.product.Product;
 import com.example.SolvanaPharma.shipment.Shipment;
+import com.example.SolvanaPharma.site.Site;
+import com.example.SolvanaPharma.stock.Stock;
 import com.example.SolvanaPharma.supplier.Supplier;
 
 import jakarta.persistence.CascadeType;
@@ -9,15 +11,18 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,6 +42,12 @@ public class Order {
     private String numberOrder;
 
     private LocalDate date;
+
+    private LocalDate wantedDate;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "destination_site_id")
+    private Site destination;
 
     @Enumerated(EnumType.STRING)
     private OrderType type;
@@ -59,6 +70,9 @@ public class Order {
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Shipment> shipments = new ArrayList<>();
 
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<OrderLine> lines = new ArrayList<>();
+
     public Order() {
     }
 
@@ -80,6 +94,22 @@ public class Order {
 
     public void setDate(LocalDate date) {
         this.date = date;
+    }
+
+    public LocalDate getWantedDate() {
+        return wantedDate;
+    }
+
+    public void setWantedDate(LocalDate wantedDate) {
+        this.wantedDate = wantedDate;
+    }
+
+    public Site getDestination() {
+        return destination;
+    }
+
+    public void setDestination(Site destination) {
+        this.destination = destination;
     }
 
     public OrderType getType() {
@@ -108,6 +138,22 @@ public class Order {
 
     public List<Shipment> getShipments() {
         return Collections.unmodifiableList(shipments);
+    }
+
+    public List<OrderLine> getLines() {
+        return Collections.unmodifiableList(lines);
+    }
+
+    public OrderLine addLine(Product product, int quantity, BigDecimal unitPrice) {
+        OrderLine line = new OrderLine(this, product, quantity, unitPrice);
+        lines.add(line);
+        return line;
+    }
+
+    public void removeLine(OrderLine line) {
+        if (lines.remove(line)) {
+            line.detachFromOrder();
+        }
     }
 
     public void addShipment(Shipment shipment) {

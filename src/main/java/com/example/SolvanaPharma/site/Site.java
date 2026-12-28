@@ -2,6 +2,8 @@ package com.example.SolvanaPharma.site;
 
 import jakarta.persistence.*;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "site")
 @Inheritance(strategy = InheritanceType.JOINED)
@@ -26,6 +28,12 @@ public abstract class Site {
 
     @Column(nullable = false)
     private Boolean active = true;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "region_id")
+    private Region region;
+
+    private LocalDateTime lastSyncAt;
 
     protected Site() {
     }
@@ -84,6 +92,22 @@ public abstract class Site {
 
     public void setActive(Boolean active) {
         this.active = active;
+    }
+
+    public Region getRegion() {
+        return region;
+    }
+
+    public void setRegion(Region region) {
+        this.region = region;
+    }
+
+    public LocalDateTime getLastSyncAt() {
+        return lastSyncAt;
+    }
+
+    public void setLastSyncAt(LocalDateTime lastSyncAt) {
+        this.lastSyncAt = lastSyncAt;
     }
 
     @Override
