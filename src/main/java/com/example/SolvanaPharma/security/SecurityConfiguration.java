@@ -31,7 +31,8 @@ class SecurityConfiguration {
 
     @Bean
     UserDetailsService accountDetails(UserRepository users) {
-        return email -> users.findByEmail(email)
+        return email -> users.findByEmail(email.strip())
+                .or(() -> users.findByEmail(email.strip().toLowerCase(java.util.Locale.ROOT)))
                 .map(account -> new AccountPrincipal(account, AccountAccess.canSignIn(account)))
                 .orElseThrow(() -> new UsernameNotFoundException("Account not found"));
     }

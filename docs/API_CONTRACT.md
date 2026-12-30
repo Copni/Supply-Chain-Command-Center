@@ -114,10 +114,12 @@ Indicators: low-stock lines (BR3 LOW_STOCK logic, excluding blocked), distinct b
 |---|---|---|---|
 | GET | `/users?role&status&q` | | `User[]` |
 | POST | `/users` | `UserCreateInput` (password ≥ 12, BCrypt) | `User` (201), 409 `EMAIL_TAKEN` |
-| PUT | `/users/{id}` | `UserInput` | `User` |
-| POST | `/users/{id}/deactivate` | | `User` (422 `LAST_ADMIN`, `SELF_DEACTIVATION`) |
-| POST | `/users/{id}/reactivate` | | `User` |
-| POST | `/users/{id}/reset-password` | `{ "newPassword": "…" }` | 204 |
+| PUT | `/users/{id}` | `UserInput` + `version` | `User` |
+| POST | `/users/{id}/deactivate` | `{ version, reason }` | `User` (422 `LAST_ADMIN`, `SELF_DEACTIVATION`) |
+| POST | `/users/{id}/reactivate` | `{ version }` | `User` |
+| POST | `/users/{id}/reset-password` | `{ newPassword, version? }` | 204 |
+
+Use the returned `version` for subsequent edits. A stale edit returns 409 `STALE_USER`. Deactivation requires a reason (1–450 characters).
 
 Attachment per role: PH → `siteId`, RP → `regionId`, SUP/PAR → `supplierId`, required.
 

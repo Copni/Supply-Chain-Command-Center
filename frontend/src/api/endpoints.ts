@@ -79,10 +79,12 @@ export const referenceApi = {
 export const usersApi = {
   list: (query?: { role?: Role; status?: UserStatus; q?: string }) => http.get<User[]>(`${V1}/users`, query),
   create: (input: UserCreateInput) => http.post<User>(`${V1}/users`, input),
-  update: (id: number, input: UserInput) => http.put<User>(`${V1}/users/${id}`, input),
-  deactivate: (id: number) => http.post<User>(`${V1}/users/${id}/deactivate`),
-  reactivate: (id: number) => http.post<User>(`${V1}/users/${id}/reactivate`),
-  resetPassword: (id: number, newPassword: string) => http.post<void>(`${V1}/users/${id}/reset-password`, { newPassword }),
+  update: (id: number, input: UserInput & { version?: number }) => http.put<User>(`${V1}/users/${id}`, input),
+  deactivate: (user: User, reason: string) =>
+    http.post<User>(`${V1}/users/${user.id}/deactivate`, { version: user.version, reason }),
+  reactivate: (user: User) => http.post<User>(`${V1}/users/${user.id}/reactivate`, { version: user.version }),
+  resetPassword: (user: User, newPassword: string) =>
+    http.post<void>(`${V1}/users/${user.id}/reset-password`, { newPassword, version: user.version }),
 }
 
 // UC14 View Site Stock and UC03 Manage Stock (Dev B).

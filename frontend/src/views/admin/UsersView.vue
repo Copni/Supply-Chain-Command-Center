@@ -50,9 +50,11 @@ const form = reactive<UserCreateInput>({
   supplierId: null,
   initialPassword: '',
 })
-const save = useAction((input: UserCreateInput) =>
-  editing.value ? usersApi.update(editing.value.id, input) : usersApi.create(input),
-)
+const save = useAction((input: UserCreateInput) => {
+  if (!editing.value) return usersApi.create(input)
+  const { initialPassword: _password, ...profile } = input
+  return usersApi.update(editing.value.id, { ...profile, version: editing.value.version })
+})
 
 /** Which attachment each role needs (same rule as AccountAccess on the backend). */
 const needsSite = computed(() => form.role === 'PHARMACIST')
@@ -61,11 +63,18 @@ const needsSupplier = computed(() => form.role === 'SUPPLIER' || form.role === '
 watch(
   () => form.role,
   () => {
-    if (!needsSite.value) form.siteId = null
+    if (!needsSite.value && !needsRegion.value) form.siteId = null
     if (!needsRegion.value) form.regionId = null
     if (!needsSupplier.value) form.supplierId = null
   },
 )
+
+const availableSites = computed(() => (reference.sites ?? []).filter(site =>
+  needsRegion.value ? site.regionId === form.regionId : site.active,
+))
+watch(() => form.regionId, () => {
+  if (needsRegion.value && !availableSites.value.some(site => site.id === form.siteId)) form.siteId = null
+})
 
 function openCreate() {
   editing.value = null
@@ -104,6 +113,16 @@ const formValid = computed(
 async function submit() {
   if (!formValid.value) return
   const payload = { ...form, email: form.email.trim(), phone: form.phone?.trim() || null }
+  const previous = editing.value
+  if (previous && (previous.role !== payload.role || previous.siteId !== payload.siteId ||
+      previous.regionId !== payload.regionId || previous.supplierId !== payload.supplierId)) {
+    const scope = [
+      reference.regions?.find(region => region.id === payload.regionId)?.name,
+      reference.sites?.find(site => site.id === payload.siteId)?.name,
+      reference.suppliers?.find(company => company.id === payload.supplierId)?.name,
+    ].filter(Boolean).join(' / ') || '—'
+    if (!window.confirm(`Change access for ${previous.email}?\n${previous.role} · ${attachment(previous)}\n→ ${payload.role} · ${scope}`)) return
+  }
   const saved = await save.execute(payload)
   if (saved) {
     toast.success(editing.value ? `${saved.email} updated.` : `${saved.email} created.`)
@@ -114,10 +133,19 @@ async function submit() {
 
 // ------------------------------------------------------------ status and password
 async function toggle(user: User) {
-  const deactivate = user.status !== 'INACTIVE'
-  if (deactivate && !window.confirm(`Deactivate ${user.email}? They will no longer be able to sign in.`)) return
+  const deactivate = user.status === 'ACTIVE'
+  let reason = ''
+  if (deactivate) {
+    const answer = window.prompt(`Deactivate ${user.email}? Enter a reason (450 characters maximum).`)
+    if (answer === null) return
+    reason = answer.trim()
+    if (!reason || reason.length > 450) {
+      toast.error('Enter a reason of up to 450 characters.')
+      return
+    }
+  } else if (!window.confirm(`Activate ${user.email}?`)) return
   try {
-    await (deactivate ? usersApi.deactivate(user.id) : usersApi.reactivate(user.id))
+    await (deactivate ? usersApi.deactivate(user, reason) : usersApi.reactivate(user))
     toast.success(`${user.email} ${deactivate ? 'deactivated' : 'reactivated'}.`)
     void run()
   } catch (caught) {
@@ -127,19 +155,20 @@ async function toggle(user: User) {
 
 const resetting = ref<User | null>(null)
 const newPassword = ref('')
-const reset = useAction((id: number, password: string) => usersApi.resetPassword(id, password))
+const reset = useAction((user: User, password: string) => usersApi.resetPassword(user, password))
 async function submitReset() {
   if (!resetting.value || newPassword.value.length < 12) return
-  await reset.execute(resetting.value.id, newPassword.value)
+  await reset.execute(resetting.value, newPassword.value)
   if (!reset.error.value) {
     toast.success(`Password of ${resetting.value.email} reset.`)
     resetting.value = null
     newPassword.value = ''
+    void run()
   }
 }
 
 function attachment(user: User): string {
-  return user.siteName ?? user.regionName ?? user.supplierName ?? '—'
+  return [user.regionName, user.siteName, user.supplierName].filter(Boolean).join(' / ') || '—'
 }
 
 const columns: Column[] = [
@@ -186,14 +215,14 @@ const columns: Column[] = [
         <template #cell-actions="{ row }">
           <div class="row actions">
             <button class="btn btn-sm btn-ghost btn-icon" type="button" title="Edit" @click="openEdit(row)"><AppIcon name="edit" :size="15" /></button>
-            <button class="btn btn-sm btn-ghost btn-icon" type="button" title="Reset password" @click="resetting = row"><AppIcon name="key" :size="15" /></button>
+            <button class="btn btn-sm btn-ghost btn-icon" type="button" title="Reset password" :disabled="row.status === 'INACTIVE'" @click="reset.reset(); newPassword = ''; resetting = row"><AppIcon name="key" :size="15" /></button>
             <button
               v-if="row.id !== session.me?.id"
               class="btn btn-sm"
               type="button"
               @click="toggle(row)"
             >
-              {{ row.status === 'INACTIVE' ? 'Reactivate' : 'Deactivate' }}
+              {{ row.status === 'ACTIVE' ? 'Deactivate' : row.status === 'PENDING' ? 'Activate' : 'Reactivate' }}
             </button>
           </div>
         </template>
@@ -205,20 +234,20 @@ const columns: Column[] = [
     <div v-if="save.error.value" class="banner banner-danger" role="alert"><AppIcon name="alert" /><p>{{ save.error.value.message }}</p></div>
     <form id="user-form" class="stack" novalidate @submit.prevent="submit">
       <div class="grid-2">
-        <FormField label="First name" required :error="save.error.value?.fieldError('firstName')"><input v-model="form.firstName" class="input" maxlength="80" /></FormField>
-        <FormField label="Last name" required :error="save.error.value?.fieldError('lastName')"><input v-model="form.lastName" class="input" maxlength="80" /></FormField>
+        <FormField label="First name" required :error="save.error.value?.fieldError('firstName')"><input v-model="form.firstName" class="input" maxlength="50" /></FormField>
+        <FormField label="Last name" required :error="save.error.value?.fieldError('lastName')"><input v-model="form.lastName" class="input" maxlength="50" /></FormField>
         <FormField label="Email" required :error="save.error.value?.fieldError('email')"><input v-model="form.email" class="input" type="email" maxlength="120" /></FormField>
-        <FormField label="Phone"><input v-model="form.phone" class="input" type="tel" maxlength="30" /></FormField>
+        <FormField label="Phone"><input v-model="form.phone" class="input" type="tel" maxlength="20" /></FormField>
       </div>
       <FormField label="Role" required>
         <select v-model="form.role" class="select">
           <option v-for="option in enumOptions('role')" :key="option.value" :value="option.value">{{ option.label }}</option>
         </select>
       </FormField>
-      <FormField v-if="needsSite" label="Site" required hint="A pharmacist sees the stock of this site only." :error="save.error.value?.fieldError('siteId')">
+      <FormField v-if="needsSite || needsRegion" label="Site" :required="needsSite" :error="save.error.value?.fieldError('siteId')">
         <select v-model.number="form.siteId" class="select">
-          <option :value="null" disabled>Choose a site</option>
-          <option v-for="site in reference.sites ?? []" :key="site.id" :value="site.id">{{ site.name }}</option>
+          <option :value="null" :disabled="needsSite">{{ needsSite ? 'Choose a site' : 'All sites in region' }}</option>
+          <option v-for="site in availableSites" :key="site.id" :value="site.id">{{ site.name }}</option>
         </select>
       </FormField>
       <FormField v-if="needsRegion" label="Region" required hint="A planner sees the sites of this region only." :error="save.error.value?.fieldError('regionId')">

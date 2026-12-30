@@ -4,10 +4,12 @@ import com.example.SolvanaPharma.supplier.Supplier;
 import com.example.SolvanaPharma.site.Region;
 import com.example.SolvanaPharma.site.Site;
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDateTime;
 
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class User {
 
@@ -15,6 +17,13 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_user")
     private Integer idUser;
+
+    @Version
+    private long version;
+
+    public long getVersion() {
+        return version;
+    }
 
     @Column(name = "last_name", nullable = false, length = 50)
     private String lastName;
