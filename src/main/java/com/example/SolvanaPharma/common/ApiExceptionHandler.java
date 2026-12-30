@@ -1,6 +1,7 @@
 package com.example.SolvanaPharma.common;
 
 import com.example.SolvanaPharma.common.ApiError.FieldError;
+import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -58,6 +59,12 @@ class ApiExceptionHandler {
     @ExceptionHandler
     ResponseEntity<ApiError> brokenRule(BusinessRuleException exception, HttpServletRequest request) {
         return error(HttpStatus.UNPROCESSABLE_CONTENT, exception.getCode(), exception.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler(PersistenceException.class)
+    ResponseEntity<ApiError> databaseFailure(HttpServletRequest request) {
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "DATABASE_ERROR",
+                "Could not complete the database operation.", request, List.of());
     }
 
     private ResponseEntity<ApiError> error(HttpStatus status, String code, String message,

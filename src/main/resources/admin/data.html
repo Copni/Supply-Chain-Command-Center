@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestion des données · Solvana Pharma</title>
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<header><strong>Solvana Pharma</strong><nav><a href="/logout">Déconnexion</a></nav></header>
+<main>
+    <div class="row"><h1>Gestion des données</h1><button class="primary" id="create">Ajouter</button></div>
+    <nav aria-label="Catégories"></nav>
+    <p id="message" role="status"></p>
+    <section>
+        <form id="filters"></form>
+        <div class="scroll"><table><thead></thead><tbody></tbody></table></div>
+        <footer class="row">
+            <button id="previous">Précédent</button><span id="page"></span><button id="next">Suivant</button>
+        </footer>
+    </section>
+</main>
+<dialog aria-labelledby="title">
+    <h2 id="title"></h2>
+    <form id="editor">
+        <div id="fields"></div>
+        <p id="error" role="alert"></p>
+        <div class="row">
+            <button type="button" id="cancel">Annuler</button>
+            <button class="primary" id="save">Enregistrer</button>
+        </div>
+    </form>
+</dialog>
+<script>
+const $ = selector => document.querySelector(selector);
+const api = '/api/admin/data/';
+const categories = {
+    sites: ['Sites', ['q', 'regionId'], ['name', 'kind', 'regionId', 'active'],
+        ['kind', 'name', 'regionId', 'active', 'address', 'postCode', 'country', 'clientType', 'capacity', 'coldStorage']],
+    regions: ['Régions', ['q'], ['name'], ['name']],
+    products: ['Produits', ['q'], ['name', 'offCode', 'temperatureSensitive'], ['name', 'offCode', 'temperatureSensitive']],
+    batches: ['Lots', ['q', 'productId', 'status'], ['name', 'productId', 'expiryDate', 'status'],
+        ['name', 'offCode', 'productId', 'expiryDate', 'status']],
+    suppliers: ['Fournisseurs', ['q'], ['name', 'codeOff', 'country'], ['name', 'codeOff', 'country']],
+    'transport-modes': ['Transports', ['type'], ['type', 'coldChain'], ['type', 'coldChain']],
+    stocks: ['Stocks', ['siteId', 'batchId'], ['siteId', 'batchId', 'quantity', 'reservedQuantity', 'threshold'], ['threshold']],
+    shipments: ['Expéditions', ['q', 'status'], ['numberShip', 'status', 'estimatedArrival', 'cost'],
+        ['numberShip', 'estimatedArrival', 'cost']]
+};
+const labels = {
+    id: 'ID', name: 'Nom', q: 'Nom, code ou numéro', kind: 'Type de site', active: 'Actif',
+    regionId: 'Région (ID)', clientType: 'Type de client', capacity: 'Capacité', coldStorage: 'Stockage réfrigéré',
+    address: 'Adresse', postCode: 'Code postal', country: 'Pays', offCode: 'Code', codeOff: 'Code',
+    temperatureSensitive: 'Thermosensible', productId: 'Produit (ID)', expiryDate: 'Péremption', status: 'Statut',
+    type: 'Mode', coldChain: 'Chaîne du froid', siteId: 'Site (ID)', batchId: 'Lot (ID)', quantity: 'Quantité',
+    reservedQuantity: 'Réservé', threshold: 'Seuil', numberShip: 'Numéro', estimatedArrival: 'Arrivée estimée',
+    cost: 'Coût', date: 'Date', orderId: 'Commande (ID)', originId: 'Origine (ID)',
+    destinationId: 'Destination (ID)', transportModeId: 'Mode (ID)'
+};
+const choices = {
+    kind: ['CLIENT', 'DISTRIBUTION_CENTER'], clientType: ['PHARMACY', 'HOSPITAL', 'CLINIC'],
+    type: ['ROAD', 'RAIL', 'AIR', 'SEA'], active: [true, false], coldChain: [false, true],
+    temperatureSensitive: [false, true], coldStorage: [false, true]
+};
+const dialog = $('dialog');
+let category, page, current, pending;
+const display = value => typeof value === 'boolean' ? (value ? 'Oui' : 'Non') : value ?? '—';
+
+async function request(path, options) {
+    const response = await fetch(api + path, options);
+    if (response.redirected) {
+        location.assign('/login');
+        throw Error('Session expirée.');
+    }
+    if (!response.ok) {
+        const error = response.headers.get('content-type')?.includes('json') ? await response.json() : {};
+        throw Error(error.fieldErrors?.[0]?.message ?? error.message ?? 'Opération impossible. Vérifiez les données.');
+    }
+    return response.json();
+}
+
+function field(key, value, filter = false) {
+    const label = document.createElement('label');
+    label.textContent = labels[key];
+    const options = choices[key];
+    const control = document.createElement(options ? 'select' : 'input');
+    control.name = key;
+    if (options) {
+        if (filter || value === null) control.add(new Option(filter ? 'Tous' : '—', ''));
+        for (const option of options) control.add(new Option(display(option), option));
+    } else if (key.endsWith('Id') || ['capacity', 'threshold', 'quantity', 'reservedQuantity', 'cost'].includes(key)) {
+        control.type = 'number';
+        control.min = key.endsWith('Id') ? 1 : 0;
+        if (key === 'cost') control.step = '0.01';
+    } else if (key === 'expiryDate' || key === 'date') {
+        control.type = 'date';
+    } else if (key === 'estimatedArrival') {
+        control.type = 'datetime-local';
+        control.step = 'any';
+    }
+    if (value != null) control.value = value;
+    if (!filter) {
+        control.required = ['name', 'type', 'status', 'productId', 'clientType'].includes(key)
+            || (key === 'regionId' && value !== null);
+        control.disabled = !categories[category][3].includes(key) || (key === 'kind' && current.id != null);
+    }
+    label.append(control);
+    return label;
+}
+
+function selectCategory(key) {
+    category = key;
+    choices.status = key === 'batches' ? ['AVAILABLE', 'QUARANTINE', 'EXPIRED', 'RECALLED']
+        : ['PLANNED', 'IN_TRANSIT', 'DELAYED', 'DELIVERED', 'CANCELLED'];
+    for (const button of document.querySelectorAll('nav button')) {
+        button.setAttribute('aria-current', button.value === key);
+    }
+    $('#create').hidden = ['stocks', 'shipments'].includes(key);
+    const search = document.createElement('button');
+    search.textContent = 'Rechercher';
+    $('#filters').replaceChildren(...categories[key][1].map(name => field(name, null, true)), search);
+    load(0);
+}
+
+async function load(index, message = '') {
+    pending?.abort();
+    pending = new AbortController();
+    const params = new URLSearchParams(new FormData($('#filters')));
+    params.set('page', index);
+    const columns = ['id', ...categories[category][2]];
+    $('thead').replaceChildren();
+    $('tbody').replaceChildren();
+    $('#message').textContent = message;
+    $('#previous').disabled = $('#next').disabled = true;
+    $('#page').textContent = 'Chargement…';
+    try {
+        const result = await request(category + '?' + params, {signal: pending.signal});
+        page = index;
+        const head = $('thead').insertRow();
+        for (const name of [...columns, 'action']) {
+            const cell = document.createElement('th');
+            cell.textContent = labels[name] ?? '';
+            head.append(cell);
+        }
+        for (const item of result.items) {
+            const row = $('tbody').insertRow();
+            for (const key of columns) row.insertCell().textContent = display(item[key]);
+            const open = document.createElement('button');
+            open.textContent = 'Détail';
+            open.onclick = () => edit(item.id);
+            row.insertCell().append(open);
+        }
+        $('#page').textContent = result.items.length ? 'Page ' + (page + 1) : 'Aucun résultat';
+        $('#previous').disabled = !page;
+        $('#next').disabled = !result.hasNext;
+    } catch (error) {
+        if (error.name !== 'AbortError') $('#page').textContent = error.message;
+    }
+}
+
+async function edit(id) {
+    const selected = category;
+    try {
+        const item = id ? await request(selected + '/' + id) : {};
+        if (selected !== category || dialog.open) return;
+        current = item;
+        const [title, , , editable] = categories[category];
+        $('#title').textContent = title + (id ? ' · ' + id : ' · Création');
+        $('#error').textContent = '';
+        const keys = new Set([...editable, ...Object.keys(item)]);
+        keys.delete('id');
+        $('#fields').replaceChildren(...Array.from(keys, key => field(key, item[key])));
+        if (category === 'sites') {
+            const controls = $('#editor').elements;
+            controls.kind.onchange = () => {
+                const client = controls.kind.value === 'CLIENT';
+                for (const key of ['clientType', 'capacity', 'coldStorage']) {
+                    const hidden = key === 'clientType' ? !client : client;
+                    controls[key].disabled = hidden;
+                    controls[key].parentElement.hidden = hidden;
+                }
+            };
+            controls.kind.onchange();
+        }
+        dialog.showModal();
+    } catch (error) {
+        $('#message').textContent = error.message;
+    }
+}
+
+$('#editor').onsubmit = async event => {
+    event.preventDefault();
+    const input = {};
+    for (const [key, value] of new FormData(event.target)) {
+        const control = event.target.elements[key];
+        if (!value) input[key] = null;
+        else if (control.type === 'number') input[key] = control.valueAsNumber;
+        else if (typeof choices[key]?.[0] === 'boolean') input[key] = value === 'true';
+        else input[key] = value;
+    }
+    if (current.kind) input.kind = current.kind;
+    $('#save').disabled = $('#cancel').disabled = true;
+    try {
+        const token = await request('csrf');
+        const saved = await request(category + (current.id ? '/' + current.id : ''), {
+            method: current.id ? 'PUT' : 'POST',
+            headers: {'Content-Type': 'application/json', [token.headerName]: token.token},
+            body: JSON.stringify(input)
+        });
+        dialog.close();
+        load(page, 'Fiche ' + saved.id + ' enregistrée.');
+    } catch (error) {
+        $('#error').textContent = error.message;
+    } finally {
+        $('#save').disabled = $('#cancel').disabled = false;
+    }
+};
+
+dialog.oncancel = event => {
+    if ($('#save').disabled) event.preventDefault();
+};
+$('#cancel').onclick = () => dialog.close();
+$('#create').onclick = () => edit();
+$('#previous').onclick = () => load(page - 1);
+$('#next').onclick = () => load(page + 1);
+$('#filters').onsubmit = event => {
+    event.preventDefault();
+    load(0);
+};
+for (const [key, [title]] of Object.entries(categories)) {
+    const button = document.createElement('button');
+    button.textContent = title;
+    button.value = key;
+    button.onclick = () => selectCategory(key);
+    $('nav').append(button);
+}
+selectCategory('sites');
+</script>
+</body>
+</html>

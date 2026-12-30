@@ -22,7 +22,7 @@ const { busy, error, execute } = useAction((input: NewStockLineInput) => stockAp
 
 onMounted(async () => {
   try {
-    batches.value = (await referenceApi.batches({ status: 'AVAILABLE' })).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
+    batches.value = (await referenceApi.batches({ status: 'AVAILABLE' })).sort((a, b) => (a.expiryDate ?? '9999').localeCompare(b.expiryDate ?? '9999'))
   } catch (caught) {
     loadError.value = toApiError(caught).message
   }

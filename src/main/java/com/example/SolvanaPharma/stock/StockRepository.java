@@ -1,6 +1,8 @@
 package com.example.SolvanaPharma.stock;
 
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -10,6 +12,14 @@ import java.util.List;
 import java.util.Optional;
 
 public interface StockRepository extends JpaRepository<Stock, Integer> {
+    @Query("""
+            select e from Stock e
+            where (:siteId is null or e.site.idSite = :siteId)
+                and (:batchId is null or e.batch.idBatch = :batchId)
+            order by e.idStock
+            """)
+    Slice<Stock> search(Integer siteId, Integer batchId, Pageable pageable);
+
     // JOIN FETCH loads the batch and its product in the same query as the stock.
     @Query("""
             select s from Stock s
