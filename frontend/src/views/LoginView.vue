@@ -17,18 +17,23 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const expired = route.query.expired === '1'
 
-/** Fictional accounts of the demo dataset (V900 / mock), shown in development only. */
+/**
+ * Fictional demo accounts, shown in development only. The mock server and the
+ * local H2 seed (V900) use @scc.example; the shared PostgreSQL database is
+ * loaded with db/demo/demo_dataset.sql, which uses @solvana.example.
+ */
 const showDemo = import.meta.env.DEV || USE_MOCKS
 const DEMO_PASSWORD = 'SccDemo-Only42!'
+const demoDomain = USE_MOCKS ? 'scc.example' : 'solvana.example'
 const demoAccounts = [
-  { email: 'admin@scc.example', role: 'Administrator' },
-  { email: 'planner.north@scc.example', role: 'Regional planner (North)' },
-  { email: 'pharmacy.north@scc.example', role: 'Pharmacist (North)' },
-  { email: 'pharmacy.south@scc.example', role: 'Pharmacist (South)' },
-  { email: 'quality@scc.example', role: 'Quality officer' },
-  { email: 'supplier.north@scc.example', role: 'Supplier' },
-  { email: 'carrier.south@scc.example', role: 'Carrier partner' },
-]
+  { user: 'admin', role: 'Administrator' },
+  { user: 'planner.north', role: 'Regional planner (North)' },
+  { user: 'pharmacy.north', role: 'Pharmacist (North)' },
+  { user: 'pharmacy.south', role: 'Pharmacist (South)' },
+  { user: 'quality', role: 'Quality officer' },
+  { user: 'supplier.north', role: 'Supplier' },
+  { user: 'carrier.south', role: 'Carrier partner' },
+].map((account) => ({ email: `${account.user}@${demoDomain}`, role: account.role }))
 
 function useDemo(account: string) {
   email.value = account

@@ -35,6 +35,9 @@ const canEdit = computed(() => session.hasRole('ADMIN', 'PHARMACIST'))
 
 const sites = ref<Site[]>([])
 const sitesError = ref<ApiError | null>(null)
+/** True while GET /api/v1/sites is not implemented: the site is then typed by id. */
+const manualSite = ref(false)
+const manualSiteInput = ref<number | null>(null)
 const siteId = ref<number | null>(null)
 const filters = reactive({ productId: '' as string, status: '' as '' | StockLineStatus, coldChain: '' as '' | 'true' | 'false' })
 
@@ -62,7 +65,23 @@ async function loadSites() {
     }
     void reference.loadProducts().catch(() => undefined)
   } catch (caught) {
-    sitesError.value = toApiError(caught)
+    const apiError = toApiError(caught)
+    if (apiError.status === 404) {
+      manualSite.value = true
+      const fromQuery = Number(route.query.siteId)
+      manualSiteInput.value = Number.isInteger(fromQuery) && fromQuery > 0 ? fromQuery : null
+      siteId.value = manualSiteInput.value
+    } else {
+      sitesError.value = apiError
+    }
+  }
+}
+
+function applyManualSite() {
+  const value = Number(manualSiteInput.value)
+  if (Number.isInteger(value) && value > 0) {
+    if (siteId.value === value) void load()
+    else siteId.value = value
   }
 }
 
@@ -151,7 +170,13 @@ function onSaved() {
 
   <AsyncBlock v-else :loading="false" :error="sitesError" @retry="loadSites">
     <section class="card card-body filters">
-      <FormField v-if="!isPharmacist" label="Site">
+      <FormField v-if="!isPharmacist && manualSite" label="Site ID">
+        <form class="row" @submit.prevent="applyManualSite">
+          <input v-model.number="manualSiteInput" class="input site-id" type="number" min="1" placeholder="e.g. 1001" />
+          <button class="btn" type="submit">Show</button>
+        </form>
+      </FormField>
+      <FormField v-else-if="!isPharmacist" label="Site">
         <select v-model.number="siteId" class="select">
           <option v-for="site in sites" :key="site.id" :value="site.id">
             {{ site.name }}{{ site.kind === 'DISTRIBUTION_CENTER' ? ' (distribution center)' : '' }}
@@ -180,8 +205,14 @@ function onSaved() {
       <button v-if="hasFilters" class="btn btn-ghost" type="button" @click="clearFilters">Clear filters</button>
     </section>
 
+    <div v-if="manualSite && !isPharmacist" class="banner banner-info" role="status">
+      <AppIcon name="info" />
+      <p>The site list (<code>GET /api/v1/sites</code>) is not available yet, so enter a site ID by hand.</p>
+    </div>
+
     <div v-if="siteId === null && !isPharmacist" class="card">
-      <EmptyState title="No active site" message="Create a site in the reference data first." />
+      <EmptyState v-if="manualSite" title="Choose a site" message="Enter the ID of a site to see its stock." />
+      <EmptyState v-else title="No active site" message="Create a site in the reference data first." />
     </div>
 
     <AsyncBlock v-else :loading="loading" :error="error" :has-data="!!stock" @retry="load">
@@ -277,6 +308,9 @@ function onSaved() {
 </template>
 
 <style scoped>
+.site-id {
+  width: 120px;
+}
 .product {
   flex-wrap: nowrap;
   gap: 6px;
