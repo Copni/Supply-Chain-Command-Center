@@ -41,8 +41,8 @@ public class Alert {
     @Enumerated(EnumType.STRING)
     private AlertStatus status;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "recall_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "recall_id")
     private Recall recall;
 
     @ManyToOne(fetch = FetchType.LAZY)
