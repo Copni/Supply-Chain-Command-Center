@@ -128,6 +128,7 @@ export type TransportModeInput = Omit<TransportMode, 'id'>
 // ---------------------------------------------------------------- users (UC02)
 
 export interface User {
+  version?: number
   id: number
   firstName: string
   lastName: string

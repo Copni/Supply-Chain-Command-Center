@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Utilisateurs · Solvana Pharma</title>
+<link rel="stylesheet" href="/admin.css">
+<style>
+#filters label { flex: 1 1 145px; min-width: 0 }
+#filters label:first-child { flex-basis: 240px }
+#filters select { text-overflow: ellipsis }
+main > .row { margin-bottom: 22px }
+td small { display: block; color: #52677a }
+td span { border-radius: 15px; background: #edf2f6; padding: 4px 10px; font-size: 13px }
+.ACTIVE { color: #005748; background: #dbf4eb }
+.PENDING { color: #795015; background: #fff0cc }
+#change { color: #9b3126 }
+#statusForm label, #statusForm .row { width: 100% }
+#warnings { margin-top: 16px; white-space: pre-line }
+</style>
+</head>
+<body>
+<header>
+    <strong>Solvana Pharma</strong>
+    <nav><a href="/admin/data">Données</a><a href="/logout">Déconnexion</a></nav>
+</header>
+<main>
+    <div class="row">
+        <h1>Gestion des utilisateurs</h1>
+        <button id="create" class="primary" disabled>Ajouter un utilisateur</button>
+    </div>
+    <p id="message" role="status"></p>
+    <section>
+        <form id="filters">
+            <label>Recherche<input type="search" name="q" placeholder="Nom, prénom ou e-mail"></label>
+            <label>Rôle<select name="role"></select></label>
+            <label>Statut<select name="status"></select></label>
+            <label>Site<select name="siteId"></select></label>
+            <label>Région<select name="regionId"></select></label>
+            <label>Fournisseur<select name="supplierId"></select></label>
+            <button>Rechercher</button>
+            <button type="reset">Effacer</button>
+        </form>
+        <div class="scroll">
+            <table>
+                <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Rattachement</th><th>Statut</th><th>Dernière connexion</th><th></th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <footer class="row">
+            <button id="previous" disabled>Précédent</button><span id="page">Chargement…</span><button id="next" disabled>Suivant</button>
+        </footer>
+    </section>
+</main>
+<dialog id="account" aria-labelledby="title">
+    <h2 id="title"></h2>
+    <p id="summary"></p>
+    <form id="editor">
+        <div id="fields">
+            <label>Prénom<input name="firstName" maxlength="50" required></label>
+            <label>Nom<input name="lastName" maxlength="50" required></label>
+            <label>E-mail<input type="email" name="email" maxlength="120" required></label>
+            <label>Téléphone<input name="phone" type="tel" maxlength="20"></label>
+            <label>Rôle<select name="role" required></select></label>
+            <label>Région<select name="regionId"></select></label>
+            <label>Site<select name="siteId"></select></label>
+            <label>Fournisseur<select name="supplierId"></select></label>
+            <label>Mot de passe initial<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
+        </div>
+        <div class="row">
+            <button type="button" id="change"></button>
+            <button type="button" id="cancel">Annuler</button>
+            <button class="primary">Enregistrer</button>
+        </div>
+    </form>
+    <p role="alert" id="warnings"></p>
+    <button id="existing" hidden>Ouvrir le compte à réactiver</button>
+    <button id="reload" hidden>Recharger la fiche</button>
+</dialog>
+<dialog id="confirmation" aria-labelledby="action">
+    <h2 id="action"></h2>
+    <p id="target"></p>
+    <form id="statusForm">
+        <label>Motif de désactivation<input name="reason" maxlength="450" required></label>
+        <div class="row">
+            <button type="button" id="back">Annuler</button><button class="primary">Confirmer</button>
+        </div>
+    </form>
+</dialog>
+<script>
+const $ = selector => document.querySelector(selector);
+const api = '/api/admin/users';
+const filters = $('#filters');
+const editor = $('#editor');
+const fields = editor.elements;
+const roles = {
+    ADMIN: 'Administrateur', QUALITY: 'Qualité', REGIONAL_PLANNER: 'Planificateur régional',
+    PHARMACIST: 'Pharmacien', SUPPLIER: 'Fournisseur', PARTNER: 'Partenaire'
+};
+const statuses = { ACTIVE: 'Actif', INACTIVE: 'Inactif', PENDING: 'En attente' };
+const references = { siteId: 'sites', regionId: 'regions', supplierId: 'suppliers' };
+const labels = { role: roles, status: statuses };
+let current, sites, accountId, page = 0, searchRequest;
+
+async function request(url, options) {
+    const response = await fetch(url, options);
+    if (response.redirected) {
+        location.assign('/login');
+        throw Error('Session expirée.');
+    }
+    if (!response.ok) {
+        const details = response.headers.get('content-type')?.includes('json') ? await response.json() : {};
+        const error = Error(details.fieldErrors?.[0]?.message ?? details.message ?? 'Opération impossible.');
+        error.status = response.status;
+        throw error;
+    }
+    return response.json();
+}
+
+async function referenceList(path) {
+    const records = [];
+    for (let index = 0; ; index++) {
+        const result = await request('/api/admin/data/' + path + '?page=' + index);
+        records.push(...result.items);
+        if (!result.hasNext) return records;
+    }
+}
+
+function options(select, values, prompt) {
+    select.replaceChildren(new Option(prompt, ''));
+    for (const [key, label] of Object.entries(values)) select.add(new Option(label, key));
+}
+
+function assignment(profile) {
+    return Object.keys(references).filter(key => profile[key] != null)
+        .map(key => labels[key][profile[key]] ?? 'Référence indisponible').join(' · ') || '—';
+}
+
+function date(value) {
+    return value ? new Date(value).toLocaleString('fr-FR') : '—';
+}
+
+function render(user) {
+    const profile = user.profile;
+    const row = $('tbody').insertRow();
+    const name = row.insertCell();
+    name.textContent = profile.firstName + ' ' + profile.lastName;
+    const email = document.createElement('small');
+    email.textContent = profile.email;
+    name.append(email);
+    row.insertCell().textContent = roles[profile.role];
+    row.insertCell().textContent = assignment(profile);
+    const badge = document.createElement('span');
+    badge.textContent = statuses[user.status];
+    badge.className = user.status;
+    row.insertCell().append(badge);
+    row.insertCell().textContent = date(user.lastLogin);
+    const button = document.createElement('button');
+    button.textContent = 'Détail';
+    button.onclick = () => edit(user.id);
+    row.insertCell().append(button);
+}
+
+async function load(index, message = '') {
+    searchRequest?.abort();
+    searchRequest = new AbortController();
+    const params = new URLSearchParams(new FormData(filters));
+    params.set('page', index);
+    $('#message').textContent = message;
+    $('#previous').disabled = $('#next').disabled = true;
+    $('tbody').replaceChildren();
+    try {
+        const result = await request(api + '?' + params, {signal: searchRequest.signal});
+        if (!result.items.length && index > 0) return load(index - 1, message);
+        page = index;
+        result.items.forEach(render);
+        $('#page').textContent = result.items.length ? 'Page ' + (page + 1) : 'Aucun utilisateur trouvé';
+        $('#previous').disabled = !page;
+        $('#next').disabled = !result.hasNext;
+    } catch (error) {
+        if (error.name !== 'AbortError') $('#page').textContent = error.message;
+    }
+}
+
+function showField(control, visible, required = visible) {
+    control.parentElement.hidden = !visible;
+    control.disabled = !visible;
+    control.required = required;
+    if (!visible) control.value = '';
+}
+
+function updateScope() {
+    const role = fields.role.value;
+    const planner = role === 'REGIONAL_PLANNER';
+    showField(fields.regionId, planner);
+    showField(fields.siteId, planner || role === 'PHARMACIST', role === 'PHARMACIST');
+    showField(fields.supplierId, role === 'SUPPLIER' || role === 'PARTNER');
+    const selected = fields.siteId.value;
+    const allowed = sites.filter(site => planner ? String(site.regionId) === fields.regionId.value : site.active);
+    options(fields.siteId, Object.fromEntries(allowed.map(site => [site.id, site.name])), planner ? 'Aucun' : 'Choisir');
+    fields.siteId.value = selected;
+}
+
+async function edit(id) {
+    try {
+        current = id ? await request(api + '/' + id) : null;
+        editor.reset();
+        $('#warnings').textContent = '';
+        $('#existing').hidden = $('#reload').hidden = true;
+        $('#title').textContent = id ? 'Fiche utilisateur' : 'Nouvel utilisateur';
+        $('#summary').textContent = id ? statuses[current.status] + ' · Créé le ' + date(current.creationDate) : '';
+        showField(fields.password, !id);
+        $('#change').hidden = !id || id === accountId;
+        $('#change').textContent = current?.status === 'ACTIVE' ? 'Désactiver'
+            : current?.status === 'PENDING' ? 'Activer' : 'Réactiver';
+        if (id) {
+            for (const [key, value] of Object.entries(current.profile)) fields[key].value = value ?? '';
+        }
+        updateScope();
+        fields.siteId.value = current?.profile.siteId ?? '';
+        $('#account').showModal();
+    } catch (error) {
+        $(current && $('#account').open ? '#warnings' : '#message').textContent = error.message;
+    }
+}
+
+async function save(path, method, body) {
+    const buttons = editor.querySelectorAll('button');
+    buttons.forEach(button => button.disabled = true);
+    $('#existing').hidden = $('#reload').hidden = true;
+    $('#warnings').textContent = '';
+    try {
+        const token = await request('/api/admin/data/csrf');
+        const saved = await request(api + path, {
+            method, headers: {'Content-Type': 'application/json', [token.headerName]: token.token},
+            body: JSON.stringify(body)
+        });
+        $('#account').close();
+        if (saved.id === accountId && saved.profile.role !== 'ADMIN') {
+            location.assign('/login');
+            return;
+        }
+        await load(page, 'Compte enregistré · ' + saved.profile.email);
+    } catch (error) {
+        $('#warnings').textContent = error.message;
+        $('#reload').hidden = !current || error.status !== 409;
+        if (error.status === 409 && body.profile) {
+            const result = await request(api + '?status=INACTIVE&q=' + encodeURIComponent(body.profile.email.trim()));
+            const match = result.items.find(item => item.profile.email.toLowerCase() === body.profile.email.trim().toLowerCase());
+            if (match && match.id !== current?.id) {
+                $('#existing').hidden = false;
+                $('#existing').onclick = () => edit(match.id);
+            }
+        }
+    } finally {
+        buttons.forEach(button => button.disabled = false);
+    }
+}
+
+editor.onsubmit = event => {
+    event.preventDefault();
+    const profile = Object.fromEntries(new FormData(editor));
+    delete profile.password;
+    for (const key of Object.keys(references)) profile[key] = Number(profile[key]) || null;
+    if (!current) return save('', 'POST', {profile, password: fields.password.value});
+    const before = current.profile;
+    if (['role', ...Object.keys(references)].some(key => profile[key] !== before[key])) {
+        const describe = value => roles[value.role] + ' · ' + assignment(value);
+        if (!confirm('Confirmer le changement ?\nAvant — ' + describe(before) + '\nAprès — ' + describe(profile))) return;
+    }
+    save('/' + current.id, 'PUT', {profile, version: current.version});
+};
+
+$('#change').onclick = () => {
+    $('#action').textContent = $('#change').textContent + ' le compte ?';
+    $('#target').textContent = current.profile.email;
+    showField($('#statusForm').elements.reason, current.status === 'ACTIVE');
+    $('#statusForm').reset();
+    $('#confirmation').showModal();
+};
+$('#statusForm').onsubmit = event => {
+    event.preventDefault();
+    const action = current.status === 'ACTIVE' ? 'deactivate' : 'reactivate';
+    $('#confirmation').close();
+    save('/' + current.id + '/' + action, 'POST', {version: current.version, reason: event.target.elements.reason.value});
+};
+$('#back').onclick = () => $('#confirmation').close();
+$('#cancel').onclick = () => $('#account').close();
+$('#account').onclose = () => fields.password.value = '';
+$('#account').oncancel = event => {
+    if ($('#cancel').disabled) event.preventDefault();
+};
+$('#reload').onclick = () => edit(current.id);
+fields.role.onchange = fields.regionId.onchange = updateScope;
+$('#create').onclick = () => edit();
+$('#previous').onclick = () => load(page - 1);
+$('#next').onclick = () => load(page + 1);
+filters.onsubmit = event => {
+    event.preventDefault();
+    load(0);
+};
+filters.onreset = () => queueMicrotask(() => load(0));
+
+async function init() {
+    const [me, siteRows, regions, suppliers] = await Promise.all([
+        request('/api/me'), referenceList('sites'), referenceList('regions'), referenceList('suppliers')
+    ]);
+    accountId = me.id;
+    sites = siteRows;
+    for (const [key, records] of Object.entries({siteId: sites, regionId: regions, supplierId: suppliers})) {
+        labels[key] = Object.fromEntries(records.map(record => [record.id, record.name]));
+    }
+    for (const [key, values] of Object.entries(labels)) {
+        options(filters.elements[key], values, 'Tous');
+        if (fields[key]) options(fields[key], values, 'Choisir');
+    }
+    $('#create').disabled = false;
+    await load(0);
+}
+init().catch(error => $('#page').textContent = error.message);
+</script>
+</body>
+</html>
