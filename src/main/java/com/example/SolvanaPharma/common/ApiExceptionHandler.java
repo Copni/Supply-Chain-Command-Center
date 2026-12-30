@@ -4,6 +4,7 @@ import com.example.SolvanaPharma.common.ApiError.FieldError;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -34,6 +35,29 @@ class ApiExceptionHandler {
         String message = "Invalid value for '" + exception.getName() + "'.";
         return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", message, request,
                 List.of(new FieldError(exception.getName(), message)));
+    }
+
+    /** The JSON body cannot be read, for example "type": "FOO". */
+    @ExceptionHandler
+    ResponseEntity<ApiError> unreadableBody(HttpMessageNotReadableException exception, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
+                "The request body is missing or invalid.", request, List.of());
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ApiError> invalidFields(ValidationException exception, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
+                exception.getMessage(), request, exception.getFieldErrors());
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ApiError> conflict(ConflictException exception, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, exception.getCode(), exception.getMessage(), request, List.of());
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ApiError> brokenRule(BusinessRuleException exception, HttpServletRequest request) {
+        return error(HttpStatus.UNPROCESSABLE_CONTENT, exception.getCode(), exception.getMessage(), request, List.of());
     }
 
     private ResponseEntity<ApiError> error(HttpStatus status, String code, String message,
