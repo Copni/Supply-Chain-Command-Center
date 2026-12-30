@@ -325,19 +325,19 @@ const transportColumns: Column[] = [
 
       <template v-else-if="editing.kind === 'batches'">
         <div class="grid-2">
-          <FormField label="Batch number" required :error="save.error.value?.fieldError('batchNumber')"><input v-model="editing.value.batchNumber" class="input" maxlength="60" /></FormField>
+          <FormField label="Batch number" required :error="save.error.value?.fieldError('batchNumber')"><input v-model="editing.value.batchNumber" class="input" maxlength="50" /></FormField>
           <FormField label="Code"><input v-model="editing.value.offCode" class="input" maxlength="40" /></FormField>
         </div>
         <FormField label="Product" required>
-          <select v-model.number="editing.value.productId" class="select">
+          <select v-model.number="editing.value.productId" class="select" :disabled="editing.id !== null">
             <option v-for="product in data.products" :key="product.id" :value="product.id">{{ product.name }}</option>
           </select>
         </FormField>
         <div class="grid-2">
           <FormField label="Expiry date" required :error="save.error.value?.fieldError('expiryDate')"><input v-model="editing.value.expiryDate" class="input" type="date" /></FormField>
-          <FormField label="Status" hint="Quarantine and recall are normally set from the quality screens.">
-            <select v-model="editing.value.status" class="select">
-              <option v-for="option in enumOptions('batchStatus')" :key="option.value" :value="option.value">{{ option.label }}</option>
+          <FormField label="Status" hint="Recalls are managed by the quality team.">
+            <select v-model="editing.value.status" class="select" :disabled="editing.value.status === 'RECALLED'">
+              <option v-for="option in enumOptions('batchStatus')" :key="option.value" :disabled="option.value === 'RECALLED'" :value="option.value">{{ option.label }}</option>
             </select>
           </FormField>
         </div>

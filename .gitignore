@@ -38,3 +38,4 @@ build/
 
 ### Secrets ###
 .env
+note/
